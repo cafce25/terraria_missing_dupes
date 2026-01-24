@@ -4,7 +4,8 @@ use clap::{ArgAction, CommandFactory, FromArgMatches, Parser};
 #[derive(Parser, Debug, Clone, Default)]
 struct ArgsInternal {
     /// Name of the player for which to show the information
-    pub player_name: String,
+    #[arg(num_args=1..)]
+    pub player_names: Vec<String>,
 
     // NB: the `_no_missing` and `missing`s clap annotations are swapped to support a default of
     // `true` which gets reset by the `--no-missing` flag. See https://jwodder.github.io/kbits/posts/clap-bool-negate/
@@ -29,7 +30,7 @@ struct ArgsInternal {
 #[derive(Debug, Clone)]
 pub struct Args {
     /// Name of the player for which to show the information
-    pub player_name: String,
+    pub player_names: Vec<String>,
     /// Show items which are not fully researched
     pub missing: bool,
     /// Show items which are fully researched
@@ -64,7 +65,7 @@ impl CommandFactory for Args {
 impl From<ArgsInternal> for Args {
     fn from(
         ArgsInternal {
-            player_name,
+            player_names,
             missing,
             complete,
             names_only,
@@ -72,7 +73,7 @@ impl From<ArgsInternal> for Args {
         }: ArgsInternal,
     ) -> Self {
         Self {
-            player_name,
+            player_names,
             missing,
             complete,
             names_only,
@@ -83,7 +84,7 @@ impl From<ArgsInternal> for Args {
 impl From<Args> for ArgsInternal {
     fn from(
         Args {
-            player_name,
+            player_names,
             missing,
             complete,
             names_only,
@@ -91,7 +92,7 @@ impl From<Args> for ArgsInternal {
         }: Args,
     ) -> Self {
         Self {
-            player_name,
+            player_names,
             missing,
             complete,
             names_only,

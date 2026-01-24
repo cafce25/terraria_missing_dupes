@@ -13,19 +13,25 @@ const VERSION: i32 = *terra_plr::SUPPORTED_VERSIONS.end(); // assume the latest 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = Args::parse();
 
-    let name_len = args.player_name.trim_end_matches(".plr").len();
-    args.player_name.truncate(name_len);
+    let players: Vec<Player> = args
+        .player_names
+        .iter_mut()
+        .map(|player_name| {
+            let name_len = player_name.trim_end_matches(".plr").len();
+            player_name.truncate(name_len);
 
-    let player_dir = get_player_dir();
-    let mut player_file = [
-        player_dir.join(format!("{}.plr", args.player_name)), // within default directory
-        PathBuf::from(format!("{}.plr", args.player_name)),   // try as full path as well
-    ]
-    .into_iter()
-    .map(std::fs::File::open)
-    .find_map(Result::ok)
-    .ok_or("could not find player")?;
-    let player = Player::read_player(&mut player_file)?;
+            let player_dir = get_player_dir();
+            let mut player_file = [
+                player_dir.join(format!("{}.plr", player_name)), // within default directory
+                PathBuf::from(format!("{}.plr", player_name)),   // try as full path as well
+            ]
+            .into_iter()
+            .map(std::fs::File::open)
+            .find_map(Result::ok)
+            .ok_or("could not find player")?;
+            Ok(Player::read_player(&mut player_file)?)
+        })
+        .collect::<Result<_, Box<dyn Error>>>()?;
 
     let mut research_items =
         csv::Reader::from_reader(include_bytes!("../terraria_dupe_items.csv").as_slice());
@@ -42,25 +48,33 @@ fn main() -> Result<(), Box<dyn Error>> {
         let item = Item::from_id(research_item.id, VERSION).unwrap();
         let item_name = format!("{item:?}");
 
-        let count = player
-            .item_researched_count
-            .get(&item)
+        let counts: Vec<_> = players
+            .iter()
+            .map(|player| {
+                player
+                    .item_researched_count
+                    .get(&item)
+                    .copied()
+                    .unwrap_or(0)
+            })
+            .collect();
+        let fully_researched = counts
+            .iter()
             .copied()
-            .unwrap_or(0);
-        let fully_researched = count >= research_item.amount.as_i32();
+            .all(|count| count >= research_item.amount.as_i32());
         unresearched_items += usize::from(!fully_researched);
         if (fully_researched && args.complete) || (!fully_researched && args.missing) {
             if args.names_only {
                 println!("{:47}", research_item.name,);
             } else {
                 println!(
-                    "{:47} ({}, {:47}) {:3}/{:3} {:80}",
-                    research_item.name,
-                    research_item.id,
-                    item_name,
-                    count,
-                    research_item.amount,
-                    research_item.url.trim()
+                    "{name:47} ({id}, {item_name:47}) {counts:3?}/{amount:3} {url:80}",
+                    name = research_item.name,
+                    id = research_item.id,
+                    item_name = item_name,
+                    counts = counts,
+                    amount = research_item.amount,
+                    url = research_item.url.trim()
                 );
             }
         }
